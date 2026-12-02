@@ -181,7 +181,7 @@ Details: [docs/alert-triage.md](docs/alert-triage.md).
 | Outputs | Email, webhook, or a write tool you explicitly allow (such as opening a case). A reply in the ticket can continue the hunt |
 | Reports | Markdown, CSV and JSON; PDF and Word with the `reports` extra; an ATT&CK coverage view |
 | Access | `basic`, `local`, OIDC single sign-on or a trusted proxy; viewer, operator and admin roles, mapped from your identity provider's groups; per-source limits so only some people can query (and see hunts over) sensitive sources ([access](docs/access.md)). All of it is free |
-| Interfaces | Web UI, CLI, REST API, and Actaeon itself as an MCP server |
+| Interfaces | Web UI, CLI, REST API, and Actaeon itself as an MCP server (including `register_authorised_test`, `detection_check`, `draft_detection`, `convert_rule`, plus **Settings > Connect a tool** one-click pairing tokens) |
 | Hunting depth and upkeep | Quick / standard / deep profiles (calls, token cap, second look), hunts that resume after a restart, and retention of old hunts |
 | Running it | pip, Docker / compose (non-root, read-only filesystem) or systemd. Runs with no internet access, with local models ([air-gapped](docs/air-gapped.md)) |
 

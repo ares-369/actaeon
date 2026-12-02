@@ -23,7 +23,8 @@ mcp:
   token_role: operator           # viewer | operator | admin
 ```
 
-The token does not open the rest of the API.
+The token does not open the rest of the API. Admins can also generate or rotate this token from
+**Settings > Connect a tool** in the web UI, which writes it to `.env` (write-only) and shows the `/mcp` URL to copy.
 
 ## Tools
 
@@ -35,6 +36,10 @@ The token does not open the rest of the API.
 | `start_hunt`, `stop_hunt` | operator | start a hunt (returns an id at once) or stop one |
 | `run_replay`, `run_sweep` | operator | replay a saved hunt, or sweep intel, without a model |
 | `add_intel` | operator, and `mcp.allow_intel_writes: true` | add indicators or extract them from text |
+| `register_authorised_test` | operator | record an approved purple-team test window so triage labels matching activity as authorised |
+| `detection_check` | viewer | grade a test window by layer reached (`case`, `alert`, `source`, `logged`, `missed`, `unknown`) with background-alert filtering |
+| `draft_detection` | operator | draft a Sigma detection rule for a missed ATT&CK technique |
+| `convert_rule` | viewer | convert a stored Sigma rule for configured backends |
 
 `mcp.expose` limits which tools are offered. Hunts started over MCP use the same
 read-only connectors, validator and limits as any other hunt. Their origin is
