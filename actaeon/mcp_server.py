@@ -21,7 +21,8 @@ from .bridges.server import McpServer, Tool, ToolInputError
 
 READ = {"readOnlyHint": True, "openWorldHint": False}
 WORK = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}
-OPERATOR_TOOLS = {"start_hunt", "stop_hunt", "run_replay", "run_sweep", "add_intel", "submit_alerts", "triage_case"}
+OPERATOR_TOOLS = {"start_hunt", "stop_hunt", "run_replay", "run_sweep", "add_intel", "submit_alerts", "triage_case",
+                  "register_authorised_test", "draft_detection"}
 _RANK = {"viewer": 0, "operator": 1, "admin": 2}
 
 
@@ -151,6 +152,8 @@ def build(cfg, jobs, *, role_of=lambda: "admin", llm=None, hub=None) -> McpServe
 
     from .soc.mcp import add_tools as add_case_tools
     add_case_tools(add, cfg, jobs, work=WORK)
+    from .soc.purple import add_tools as add_purple_tools
+    add_purple_tools(add, cfg, work=WORK)
     from .rules.mcp import add_tools as add_rule_tools
     add_rule_tools(add, cfg)
     from .dfir.mcp import add_tools as add_dfir_tools

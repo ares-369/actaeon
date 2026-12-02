@@ -31,11 +31,12 @@ _LOGIN_BUCKETS: dict[str, list[float]] = {}
 _LOGIN_MAX_ATTEMPTS = 10
 _LOGIN_WINDOW_SEC = 60.0
 _VALID_ROLES = {"viewer", "operator", "admin"}
-_ADMIN_ONLY_PATHS = {"/api/config", "/api/config/preview", "/api/settings/llm", "/api/settings/llm/test", "/api/retention",
+_ADMIN_ONLY_PATHS = {"/api/config", "/api/config/preview", "/api/settings/llm", "/api/settings/llm/test",
+                     "/api/settings/mcp", "/api/settings/mcp/token", "/api/retention",
                      "/api/settings/connectors"}
 _ADMIN_ONLY_PREFIXES = ("/api/connectors/",)
 # Reads that are NOT safe for every role (full database export) are admin-only.
-_ADMIN_ONLY_READ_PATHS = {"/api/backup/download", "/api/audit", "/api/audit/verify", "/api/doctor"}
+_ADMIN_ONLY_READ_PATHS = {"/api/backup/download", "/api/audit", "/api/audit/verify", "/api/doctor", "/api/settings/mcp"}
 
 
 _RANK = {"viewer": 0, "operator": 1, "admin": 2}

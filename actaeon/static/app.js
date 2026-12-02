@@ -859,6 +859,35 @@ async function settings() {
           testOut.textContent = r.map((x) => `${x.ok ? "OK  " : "FAIL"} ${x.role}  ${x.provider}/${x.model}  ${x.ok ? x.ms + " ms" : x.error}`).join("\n");
         } finally { e.target.disabled = false; }
       } }, icon("lan-check"), "Test models")), diff, testOut));
+  const mcpBox = h("div");
+  const copy = (text) => (navigator.clipboard ? navigator.clipboard.writeText(text).then(() => toast("Copied.")) : null);
+  const loadMcp = async () => {
+    let m;
+    try { m = await api("/api/settings/mcp"); } catch (e) { fill(mcpBox, h("p", { class: "muted small" }, "Admins only.")); return; }
+    const role = h("select", { "aria-label": "Token role" }, ["operator", "viewer"].map((r) => h("option", { value: r, selected: r === m.token_role }, r)));
+    const out = h("div");
+    fill(mcpBox,
+      h("p", { class: "muted small" }, "Let another tool use Actaeon, for example OniOps for purple-team checks: paste the address and the token into that tool. " +
+        "operator can also record authorised tests and draft detections; viewer can only read and score."),
+      h("div", { class: "row" }, h("span", { class: "grow" }, "Address"), h("code", {}, m.url), h("button", { class: "ghost", onclick: () => copy(m.url) }, "Copy")),
+      h("div", { class: "row" }, h("span", { class: "grow" }, "Token"), h("span", { class: m.token_set ? "ok" : "muted" }, m.token_set ? "set" : "none"), role,
+        h("button", { "data-need": "admin", onclick: async () => {
+          if (m.token_set && !confirm("Replace the token? Tools that use the old one stop working.")) return;
+          const r = await post("/api/settings/mcp/token", { role: role.value });
+          const inp = h("input", { class: "grow", readonly: true, value: r.token, "aria-label": "New token" });
+          fill(out, h("p", { class: "small" }, "Copy this token now. It is not shown again."),
+            h("div", { class: "row" }, inp, h("button", { onclick: () => { inp.select(); copy(r.token); } }, "Copy")));
+          m.token_set = true;
+        } }, icon("shield-plus"), m.token_set ? "New token" : "Create token"),
+        m.token_set ? h("button", { "data-need": "admin", class: "ghost", onclick: async () => {
+          if (!confirm("Revoke the token? Tools that use it stop working.")) return;
+          await post("/api/settings/mcp/token", { revoke: true }); loadMcp();
+        } }, icon("delete-outline"), "Revoke") : null),
+      h("p", { class: "muted small" }, m.authorised_tests ? `Authorised tests are recorded in ${m.authorised_tests}.` : "Authorised tests are off; creating a token turns them on."),
+      out);
+  };
+  main.append(section("Connect a tool", "connection", mcpBox));
+  loadMcp();
   const note = h("input", { class: "grow", placeholder: "Note, for example: the backup agent uploads to cloud storage from backup01 nightly" });
   const ntags = h("input", { placeholder: "tags" });
   const ndays = h("input", { type: "number", min: "0", max: "3650", placeholder: "expires in days (0 = never)", title: "Stop using the note after this many days" });

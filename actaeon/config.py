@@ -348,3 +348,60 @@ def update_connectors(entry: dict | None = None, *, remove: str | None = None, p
         path.write_text(yaml.safe_dump(data, sort_keys=False))
         get_config(reload=True)
     return {"changed": old != data, "diff": diff}
+
+
+# Secrets the web UI may write (write-only, never read back).
+UI_WRITABLE_SECRETS = frozenset({"ACTAEON_MCP_TOKEN"})
+
+
+def env_file_path() -> Path:
+    for candidate in (Path.cwd() / ".env", home_dir() / ".env"):
+        if candidate.exists():
+            return candidate
+    return home_dir() / ".env"
+
+
+def set_env_secret(name: str, value: str) -> None:
+    """Set (or clear with "") one allowed secret in .env (atomic, mode 600) and in this process."""
+    import re as _re
+    if name not in UI_WRITABLE_SECRETS:
+        raise ValueError(f"{name} cannot be set from the UI")
+    value = str(value or "")
+    if any(c in value for c in "\r\n\x00") or "${" in value or len(value) > 512:
+        raise ValueError("invalid secret value")
+    path = env_file_path()
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    lines = [ln for ln in lines if not _re.match(rf"^\s*(export\s+)?{_re.escape(name)}\s*=", ln)]
+    if value:
+        lines.append(f"{name}='" + value.replace("\\", "\\\\").replace("'", "\\'") + "'")
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + ("\n" if lines else ""))
+    os.replace(tmp, path)
+    os.chmod(path, 0o600)
+    if value:
+        os.environ[name] = value
+    else:
+        os.environ.pop(name, None)
+
+
+def update_mcp_pairing(*, token_role: str = "operator", enable_tests: bool = True) -> dict:
+    """Point mcp.token_env at ACTAEON_MCP_TOKEN with the given role and, if asked, turn on
+    soc.authorised_tests. Writes config.yaml.bak first. Returns the new mcp section."""
+    if token_role not in ("viewer", "operator"):
+        raise ValueError("token role must be viewer or operator")
+    path = config_path()
+    old = path.read_text()
+    data = yaml.safe_load(old) or {}
+    mcp = data.setdefault("mcp", {}) or {}
+    data["mcp"] = mcp
+    mcp["token_env"] = "ACTAEON_MCP_TOKEN"
+    mcp["token_role"] = token_role
+    if enable_tests:
+        soc = data.setdefault("soc", {}) or {}
+        data["soc"] = soc
+        soc.setdefault("authorised_tests", "authorised-tests.jsonl")
+    path.with_name(path.name + ".bak").write_text(old)
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    return dict(mcp)

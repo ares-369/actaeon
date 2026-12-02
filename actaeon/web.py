@@ -782,6 +782,39 @@ def create_app(cfg=None, *, start_scheduler: bool = False) -> Flask:
         reply = mcp_srv.handle(msg)
         return (jsonify(reply), 200) if reply else ("", 202)
 
+    @app.route("/api/settings/mcp", methods=["GET"])
+    def settings_mcp():
+        import os
+        c = get_config()
+        mc = (c.raw or {}).get("mcp") or {}
+        env = str(mc.get("token_env") or "")
+        base = c.external_url or request.host_url.rstrip("/")
+        return jsonify({"url": base + "/mcp", "token_set": bool(env and os.getenv(env)), "token_env": env,
+                        "token_role": mc.get("token_role", "operator"), "authorised_tests": c.soc.authorised_tests,
+                        "tools": sorted(mcp_srv.tools)})
+
+    @app.route("/api/settings/mcp/token", methods=["POST"])
+    def settings_mcp_token():
+        """Create (or replace) the token another tool uses on /mcp. Shown once, never again."""
+        import secrets
+
+        from .config import set_env_secret, update_mcp_pairing
+        b = request.get_json(silent=True) or {}
+        if b.get("revoke"):
+            set_env_secret("ACTAEON_MCP_TOKEN", "")
+            return jsonify({"ok": True, "revoked": True})
+        try:
+            mc = update_mcp_pairing(token_role=str(b.get("role") or "operator"))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        tok = "act_" + secrets.token_urlsafe(32)
+        set_env_secret("ACTAEON_MCP_TOKEN", tok)
+        fresh = get_config(reload=True)
+        cfg.raw.setdefault("mcp", {}).update(mc)          # the /mcp guard reads the config it was built with
+        cfg.soc.authorised_tests = fresh.soc.authorised_tests
+        return jsonify({"ok": True, "token": tok, "role": mc["token_role"],
+                        "url": (fresh.external_url or request.host_url.rstrip("/")) + "/mcp"})
+
     @app.route("/api/settings/connectors", methods=["POST"])
     def settings_connectors():
         from .config import update_connectors
