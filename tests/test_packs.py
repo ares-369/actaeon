@@ -104,7 +104,9 @@ def test_connector_template_passes_check(tmp_path):
     try:
         res = check(hub, "tpl")
         assert [r for r in res if r["level"] != "OK"] == []
-        out = hub.call("tpl", "search", {"query": "x", "time_from": "2026-11-01T00:00:00+00:00"})
+        from datetime import datetime, timedelta, timezone
+        since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+        out = hub.call("tpl", "search", {"query": "x", "time_from": since})
         assert '"total": 1' in out["content"]
     finally:
         hub.close()

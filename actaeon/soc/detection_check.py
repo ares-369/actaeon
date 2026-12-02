@@ -11,6 +11,8 @@ gets the furthest layer it reached:
 * ``case``: an alert of the test is in a case (with that case's verdict)
 * ``alert``: Actaeon stored an alert, but it opened no case (suppressed, below the threshold)
 * ``source``: the alert source has an alert, Actaeon did not take it in
+* ``logged``: the source has entries naming the address, but none passes the intake query (for example below
+  ``rule.level:>=10``): seen by the SIEM, never an alert for the SOC
 * ``missed``: nothing
 * ``unknown``: the test did not run, another test from the same address was too close, or a lookup failed. Never counted as missed or as detected.
 
@@ -28,7 +30,7 @@ from .alerts import hits_from_result, normalize
 from .intake import MAX_POLL_BYTES
 from .util import iso, now, parse_iso
 
-LAYERS = ("case", "alert", "source", "missed", "unknown")
+LAYERS = ("case", "alert", "source", "logged", "missed", "unknown")
 PAGE = 500
 
 
@@ -95,6 +97,18 @@ def source_alerts(cfg, hub, src: dict, t: dict, grace: timedelta, query: str | N
     return out
 
 
+def _below_threshold(cfg, hub, t: dict, grace: timedelta) -> list[dict]:
+    """Entries of the test's address in the sources WITHOUT the intake query (for a test that looks missed)."""
+    addr = str(t.get("source") or t["target"])
+    out: list[dict] = []
+    for src in cfg.soc.intake.sources:
+        try:
+            out += _split(source_alerts(cfg, hub, src, t, grace, f'"{addr}"'), t, grace)[0]
+        except Exception:
+            continue
+    return out
+
+
 def _overlaps(t: dict, tests: list[dict], grace: timedelta) -> bool:
     """Whether another test of the run, for the same address, falls into this test's control window or the test."""
     end = t["_to"] + grace
@@ -148,6 +162,15 @@ def check(cfg, store, hub, tests: list[dict], *, grace_min: int = 10, query: str
             row["note"] = "; ".join(errors) or "no alert source is configured"
         else:
             row["layer"] = "missed"
+            logged = _below_threshold(cfg, hub, t, grace)
+            if logged:
+                row["layer"] = "logged"
+                row["rules"] = _rules(logged)
+                filters = "; ".join(sorted({str((s.get("arguments") or {}).get("query") or "")
+                                            for s in cfg.soc.intake.sources} - {""}))
+                row["note"] = ("the SIEM logged it, but below what Actaeon takes in" +
+                               (f" ({filters})" if filters else ""))
+                src_hits = logged
         if errors and row["layer"] != "unknown":
             row["note"] = "; ".join(filter(None, [row["note"], *errors]))
         hits = mine + src_hits
@@ -155,7 +178,7 @@ def check(cfg, store, hub, tests: list[dict], *, grace_min: int = 10, query: str
             row["first_min"] = round((min(parse_iso(a["ts"]) for a in hits) - t["_from"]).total_seconds() / 60, 1)
     known = [r for r in rows if r["layer"] != "unknown"]
     return {"tests": rows, "counts": {k: sum(r["layer"] == k for r in rows) for k in LAYERS}, "scored": len(known),
-            "seen_by_source": sum(r["layer"] != "missed" for r in known),
+            "seen_by_source": sum(r["layer"] not in ("missed", "logged") for r in known),
             "in_a_case": sum(r["layer"] == "case" for r in known), "grace_min": grace_min}
 
 

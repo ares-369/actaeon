@@ -91,3 +91,25 @@ def test_pairing_token_endpoint(home, monkeypatch):
     assert ok.status_code == 200 and "register_authorised_test" in ok.get_data(as_text=True)
     c.post("/api/settings/mcp/token", json={"revoke": True})
     assert "ACTAEON_MCP_TOKEN" not in (home / ".env").read_text()
+
+
+def test_draft_retries_once_with_the_yaml_error(cfg):
+    from actaeon.rules import service as S
+    good = "title: SSH bad user\nlogsource:\n  product: linux\n  service: sshd\ndetection:\n  sel:\n    message|contains: invalid user\n  condition: sel\nlevel: medium\n"
+    replies = [json.dumps({"sigma": "title: x\ndetection:\n  sel:\n    user: !regex 'a'\n  condition: sel\n"}),
+               json.dumps({"sigma": good})]
+    seen = []
+
+    class R:
+        def __init__(self, text):
+            self.text, self.error = text, None
+
+    class LLM:
+        def for_role(self, role):
+            return self
+
+        def chat(self, msgs, **kw):
+            seen.append(list(msgs))
+            return R(replies[len(seen) - 1])
+    r = S.draft_for_technique(cfg, LLM(), "T1110.001", actor="t")
+    assert r["title"] == "SSH bad user" and len(seen) == 2 and "not valid Sigma" in seen[1][-1]["content"]

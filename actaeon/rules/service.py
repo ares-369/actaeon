@@ -271,7 +271,9 @@ noise. Reply with ONE JSON object:
   "match_samples": [<up to 3 example events (JSON objects) the rule must catch>],
   "no_match_samples": [<up to 3 similar but legitimate events it must not catch>]}}
 The rule must have: title, description, logsource, detection (selections and a condition), level,
-tags (attack.tXXXX), falsepositives. Example events use the same field names as the rule.
+tags (attack.tXXXX), falsepositives. Plain YAML only: never start any value with `!` (no `!regex` or `!` negation —
+use the `|re` modifier for regex, and a separate `filter` selection with `condition: selection and not filter` for
+exclusions; quote strings containing `*`, `:`, or `!`). Example events use the same field names as the rule.
 {SYSTEM_RULE}"""
 
 
@@ -310,17 +312,28 @@ def draft_for_technique(cfg, llm, technique: str, *, actor: str, context: str = 
              "environment": (cfg.raw.get("environment") or {}), "fields_seen": fields,
              "events_from_hunts_that_found_this": _threat_examples(cfg, technique),
              "rules_you_already_have_for_it": existing, "analyst_context": (context or "")[:MAX_CONTEXT]}
-    res = llm.for_role("reporter").chat([{"role": "system", "content": GAP_SYSTEM},
-                                         {"role": "user", "content": json.dumps(facts, default=str)}],
-                                        max_tokens=2500)
-    if res.error:
-        raise ValueError(f"the model call failed: {res.error[:300]}")
-    obj = first_object(res.text or "")
-    if not obj or not isinstance(obj.get("sigma"), str):
-        raise ValueError("the model did not return a rule")
-    r = create(cfg, obj["sigma"], actor=actor, attack=[technique],
-               source={"kind": "gap", "ref": technique, "model": True},
-               notes=("Model draft. " + str(obj.get("notes", "")))[:600])
+    msgs = [{"role": "system", "content": GAP_SYSTEM}, {"role": "user", "content": json.dumps(facts, default=str)}]
+    r = None
+    for attempt in range(3):          # up to two retries with the error, small models often get YAML wrong once
+        res = llm.for_role("reporter").chat(msgs, max_tokens=2500)
+        if res.error:
+            raise ValueError(f"the model call failed: {res.error[:300]}")
+        obj = first_object(res.text or "")
+        try:
+            if not obj or not isinstance(obj.get("sigma"), str):
+                raise ValueError("the reply had no 'sigma' string")
+            r = create(cfg, obj["sigma"], actor=actor, attack=[technique],
+                       source={"kind": "gap", "ref": technique, "model": True},
+                       notes=("Model draft. " + str(obj.get("notes", "")))[:600])
+            break
+        except ValueError as exc:
+            if attempt >= 2:
+                raise ValueError(f"the model did not return a valid rule: {str(exc)[:300]}") from None
+            msgs += [{"role": "assistant", "content": (res.text or "")[:6000]},
+                     {"role": "user", "content": f"That rule is not valid Sigma: {str(exc)[:400]}. Plain YAML only: "
+                      "never start a value with `!` (use `|re` for regex, a separate `filter` selection with "
+                      "`selection and not filter` for exclusions, and quote values with `*` or `:`). "
+                      "Reply with the corrected JSON object."}]
     if of(cfg).draft_samples:
         st = store_for(cfg)
         for key, expect in (("match_samples", "match"), ("no_match_samples", "no_match")):

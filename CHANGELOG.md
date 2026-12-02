@@ -7,6 +7,27 @@ behaviour may still change between releases.
 
 ## [Unreleased]
 
+## [0.7.0-beta] — 2026-12-02
+
+### Added
+
+- **MCP tools for purple-team scoring and detection drafting** (`actaeon/mcp_server.py`,
+  `actaeon/purple_link.py`): `register_authorised_test` records an approved test window so triage
+  labels matching activity as an authorised test; `detection_check` grades each test by how far it
+  got (`case`, `alert`, `source`, `logged`, `missed`, `unknown`) with background-alert filtering;
+  `draft_detection` drafts a Sigma rule for a missed ATT&CK technique; `convert_rule` converts a
+  stored rule for configured Sigma backends.
+- **Settings > Connect a tool**: shows the `/mcp` endpoint URL and generates a one-click pairing
+  token (stored in `.env`, write-only) so external tools can connect over MCP with operator scope.
+- **PWA manifest and theme-aware status bar** so the mobile web app opens full screen cleanly.
+
+### Fixed
+
+- `draft_for_technique` retries up to twice with YAML guidance when a small model emits invalid
+  YAML tags (such as `!regex` or `!` negation), improving reliability on local 7B models.
+- `tests/test_packs.py` uses a relative 7-day timestamp instead of a fixed date so the 30-day
+  window check does not age out.
+
 ## [0.6.1-beta] — 2026-11-27
 
 ### Added

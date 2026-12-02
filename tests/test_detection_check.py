@@ -90,3 +90,16 @@ def test_tests_too_close_together_are_unknown(env):
         return [x["layer"] for x in dc.check(env[0], env[1], Hub(), dc.load_run(json.dumps(list(ts))))["tests"]]
     assert "unknown" in layers(T, near)
     assert layers(T, far) == ["missed", "missed"]
+
+
+def test_logged_below_threshold(env):
+    class Hub2(Hub):
+        def call(self, name, tool, args, **kw):
+            self.args.append(args)
+            items = self.items if args.get("query", "").startswith('"') else []
+            return {"content": json.dumps({"hits": items}), "is_error": False, "truncated": False}
+    hub = Hub2([raw(1, "2026-01-05T10:01:00+00:00", rule="5710")])
+    env[0].soc.intake.sources[0]["arguments"]["query"] = "rule.level:>=10"
+    row = run(env, hub)
+    assert row["layer"] == "logged" and "5710" in row["rules"][0] and "rule.level:>=10" in row["note"]
+    assert hub.args[-1]["query"] == '"10.9.0.5"'
