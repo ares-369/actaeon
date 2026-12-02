@@ -3,8 +3,8 @@
 [![CI](https://github.com/ares-369/actaeon/actions/workflows/ci.yml/badge.svg)](https://github.com/ares-369/actaeon/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.10–3.12](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](pyproject.toml)
-[![PyPI](https://img.shields.io/pypi/v/actaeon.svg)](https://pypi.org/project/actaeon/)
-[![Release](https://img.shields.io/github/v/release/ares-369/actaeon?include_prereleases&sort=semver)](https://github.com/ares-369/actaeon/releases)
+[![PyPI](https://img.shields.io/pypi/v/actaeon)](https://pypi.org/project/actaeon/)
+[![Release](https://img.shields.io/github/v/release/ares-369/actaeon?include_prereleases)](https://github.com/ares-369/actaeon/releases)
 
 **An open-source AI threat hunter and alert triage analyst.** Give it a hypothesis ("an Office app
 started encoded PowerShell this week") and Actaeon plans the hunt, queries your own data sources,
