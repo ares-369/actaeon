@@ -12,7 +12,7 @@ behaviour may still change between releases.
 ### Added
 
 - **MCP tools for purple-team scoring and detection drafting** (`actaeon/mcp_server.py`,
-  `actaeon/purple_link.py`): `register_authorised_test` records an approved test window so triage
+  `actaeon/soc/purple.py`): `register_authorised_test` records an approved test window so triage
   labels matching activity as an authorised test; `detection_check` grades each test by how far it
   got (`case`, `alert`, `source`, `logged`, `missed`, `unknown`) with background-alert filtering;
   `draft_detection` drafts a Sigma rule for a missed ATT&CK technique; `convert_rule` converts a
