@@ -23,6 +23,7 @@ from typing import Any
 
 from ..connectors import ROLES
 from ..connectors.hub import ToolCallError
+from . import condense
 from .attack_names import check as attack_check
 from .injection import scan as scan_injection
 from .jsonparse import action_object, first_object
@@ -48,6 +49,7 @@ class HuntLimits:
     max_parse_failures: int = 3
     compact: bool = False          # shorter prompts (fewer tokens) for smaller models
     max_tokens: int = 0            # model tokens (in + out) per hunt before it must give a verdict; 0 = no cap
+    max_source_errors: int = 2     # "source down/overloaded" errors in a row before a connector is not called again
 
 
 def tokens_used(llm) -> int:
@@ -387,6 +389,10 @@ class HuntEngine:
         nudged = False
         broadened = False
         searched = {"empty": 0, "matched": 0}   # data searches with a hit count: none matched / some matched
+        self._hyp = condense.terms(hypothesis + " " + str((plan or {}).get("summary", "")))
+        down_run: dict[str, int] = {}             # connector -> "source down" errors in a row
+        down: set[str] = set()                    # connectors that will not be called again in this hunt
+        data_conns = {t["connector"] for t in tools if set(t["role"].split(",")) & set(DATA_ROLES)}
         while True:
             self._gate()
             over_tokens = self._over_tokens()
@@ -487,6 +493,14 @@ class HuntEngine:
                     transcript.append({"role": "user", "content": f"Refused: the query uses field names this source "
                                        f"does not have: {msg}. Use the field names from get_fields."})
                     continue
+            if connector in down:
+                self.store.add_step(hid, self._next(), "blocked", connector=connector, tool=tool, role=meta["role"],
+                                    arguments=args, note="source is down or overloaded; not called again")
+                if data_conns and data_conns <= down:
+                    return self._finalize(self._source_down_verdict(down), tools)
+                transcript.append({"role": "user", "content": f"{connector} is down or overloaded and will not be "
+                                   "called again in this hunt. Use another source, or give the verdict."})
+                continue
             key = json.dumps([connector, tool, args], sort_keys=True, default=str)
             if key in done_calls:
                 transcript.append({"role": "user", "content": f"You already made that call; see {done_calls[key]}."})
@@ -498,8 +512,10 @@ class HuntEngine:
             t0 = time.monotonic()
             try:
                 dl = self._deadline()
-                out = (self.hub.call(connector, tool, args, actor=actor, hunt_id=hid) if dl is None
-                       else self.hub.call(connector, tool, args, actor=actor, hunt_id=hid, deadline=dl))
+                kw = {"max_bytes": condense.FULL_BYTES} if condense.wants_full(tool) else {}
+                if dl is not None:
+                    kw["deadline"] = dl
+                out = self.hub.call(connector, tool, args, actor=actor, hunt_id=hid, **kw)
                 ok = not out.get("is_error")
                 content = out["content"]
             except ToolCallError as exc:
@@ -531,7 +547,21 @@ class HuntEngine:
             used = calls
             budget = f" [tool calls used {used} of {self.limits.max_steps}]"
             head = f"{eid} result of {connector}.{tool}" + (f" ({'; '.join(notes)})" if notes else "") + budget + ":\n"
-            transcript.append({"role": "user", "content": head + content, "_result": True})
+            transcript.append({"role": "user", "_result": True, "content": head + condense.for_model(
+                connector, tool, args, content, ok, self._hyp)})
+            if not ok and condense.is_down(content):
+                down_run[connector] = down_run.get(connector, 0) + 1
+                if down_run[connector] >= self.limits.max_source_errors:
+                    down.add(connector)
+                    self.store.add_step(hid, self._next(), "note", ok=False,
+                                        note=f"{connector} is down or overloaded ({down_run[connector]} errors in a "
+                                             "row); it is not called again in this hunt")
+                    if data_conns and data_conns <= down:
+                        return self._finalize(self._source_down_verdict(down), tools)
+                    transcript.append({"role": "user", "content": f"{connector} is down or overloaded and will not "
+                                       "be called again in this hunt. Use another source, or give the verdict."})
+            elif ok:
+                down_run.pop(connector, None)
             inj = scan_injection(content) if ok else []
             if inj:
                 self.injections.append({"evidence": eid, "connector": connector, "tool": tool, "hits": inj})
@@ -548,7 +578,7 @@ class HuntEngine:
         fa = {"index": args["index"]} if args.get("index") else {}
         n = self._next()
         try:
-            out = self.hub.call(connector, "get_fields", fa, actor=actor, hunt_id=hid)
+            out = self.hub.call(connector, "get_fields", fa, actor=actor, hunt_id=hid, max_bytes=condense.FULL_BYTES)
             ok, content = not out.get("is_error"), out["content"]
         except ToolCallError as exc:
             ok, content = False, f"call failed: {exc}"
@@ -558,9 +588,17 @@ class HuntEngine:
                             why="automatic: learn field names before the first query", ok=ok, result=content,
                             note=f"{len(fields)} fields")
         if ok:
+            shown = condense.for_model(connector, "get_fields", fa, content, ok, getattr(self, "_hyp", set()))
             transcript.append({"role": "user", "content": f"E{n} result of {connector}.get_fields (fetched "
-                               f"automatically):\n{content}", "_result": True})
+                               f"automatically):\n{shown}", "_result": True})
         return fields
+
+    @staticmethod
+    def _source_down_verdict(down: set[str]) -> dict:
+        names = ", ".join(sorted(down))
+        return {"outcome": "inconclusive", "confidence": 0,
+                "summary": f"The data source ({names}) was down or overloaded, so the hunt stopped instead of "
+                           "retrying. Run it again when the source is healthy."}
 
     def _corroboration_gap(self, verdict: dict, index: dict) -> str:
         """What a 'threat' verdict has not checked yet, given the tools available ('' = nothing)."""

@@ -7,6 +7,26 @@ behaviour may still change between releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **Fewer model tokens per hunt, no model needed** (`actaeon/hunt/condense.py`): the model now
+  reads a short field list (the fields most likely to matter for the hypothesis, a count per field
+  group, and how to list more with `contains`) instead of the source's full mapping, and dated
+  indices collapse to one line per name pattern. Long error text is cut to its first 400
+  characters. The full result is still stored as evidence. Applies to hunts. Alert triage is
+  unchanged: on 30 labelled triage cases (3 runs each) condensing saved no tokens there and found
+  slightly fewer threats, so triage keeps its previous prompts.
+- **Source breaker**: after two "source down or overloaded" errors in a row (HTTP 429/5xx,
+  circuit breaker, index parts not answering, timeouts) a hunt stops calling that connector; when
+  no data source is left it ends `inconclusive` saying the source was down, instead of spending a
+  model call on every retry. Wrong-query errors do not count.
+
+### Fixed
+
+- Field lists and index lists longer than `hunt.max_result_bytes` were cut mid-JSON, so the
+  automatic field check in hunts learned 0 fields and never ran. These two results are now read in
+  full for checking and condensed before the model sees them.
+
 ## [0.7.0-beta] — 2026-12-02
 
 ### Added
