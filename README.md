@@ -245,7 +245,7 @@ Measured on the lab install (one container, 2 CPU cores, 2 GB of memory), not tu
 | Server | Python 3.10+, about 100 MB of memory while serving; tested on Linux and in Docker |
 | Storage | SQLite files in the data folder by default (PostgreSQL optional); about 6 KB per alert including its case and evidence |
 | Alert triage with no model (`soc.analysis: rules`) | no GPU and no AI provider; about 9 s per case on the lab data, 70 s for 10 real cases of up to 250 alerts |
-| Local model | depends on the model; qwen3:4b on a 4 GB laptop GPU took about 11.5 minutes per triage case and 4 to 13 minutes per hunt |
+| Local model | depends on the model; on a 4 GB laptop GPU, qwen3:4b-instruct-2507 took about 50 to 60 s per triage case (`num_ctx` 8192, whole model on the GPU); qwen3:4b with thinking took about 11.5 minutes per case and 4 to 13 minutes per hunt |
 | Cloud or your own endpoint | optional, your credentials; prompts can be masked ([privacy](docs/privacy.md)) |
 | Data sources | read access to your SIEM, EDR or other sources through MCP; read-only accounts recommended |
 
@@ -344,7 +344,9 @@ not in this repository.
   For alert triage the fixed checks help on the kinds of attack they look for: on 9 labelled cases from the lab's
   real data, the checks alone and the checks with a 4B local model both found all 4 planted attacks, and the model
   alone found none. On 6 new kinds of attack planted afterwards, neither found any; the guards sent all of them to
-  a person instead of closing them ([docs/benchmarks.md](docs/benchmarks.md)).
+  a person instead of closing them. qwen3:4b-instruct-2507 (three runs per set) confirmed 2 to 4 of those 6 and
+  3 of the 6 on a later held-out set, with up to 3 false alarms on real non-threat lab alerts and nothing wrongly
+  closed ([docs/benchmarks.md](docs/benchmarks.md)).
 - **Not proven in production yet.**
 
 ## Acknowledgements

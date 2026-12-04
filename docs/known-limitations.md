@@ -94,7 +94,9 @@ Actaeon is in beta. These are the limits we know about.
   with one small local model (see [benchmarks.md](benchmarks.md)). Not run in a production SOC.
 - **Small local models cannot triage on their own.** qwen3:4b alone found none of 4 planted attacks on real data.
   The fixed checks found all 4 with no model, and with them the same model scored 9/9, but the rules were tuned on
-  those cases (see [benchmarks.md](benchmarks.md)). No larger model has been measured on alert triage yet.
+  those cases (see [benchmarks.md](benchmarks.md)). qwen3:4b-instruct-2507 did better on attacks the rules were
+  not written for (2 to 4 of 6) but raised 2 to 3 false alarms on real non-threat lab alerts. No larger model has
+  been measured on alert triage yet.
 - **Measured on new attacks, they found none.** Six attacks of kinds the rules were not written for (cron entries
   pointing at hidden binaries, a credential-file read, an `authorized_keys` change, base64 piped into a shell, a
   download then executed, an interpreter in a hidden folder holding a connection) were all missed by the checks

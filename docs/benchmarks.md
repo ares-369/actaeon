@@ -336,6 +336,34 @@ high. The effect, rules only, measured on the same sets (so in-sample for the he
 The choice: no false alarm on ordinary admin work, and the attacks those rules described now reach a person
 with the matched rule shown rather than being confirmed automatically.
 
+### Alert triage with qwen3:4b-instruct-2507 (2026-12-04)
+
+The same three frozen sets, read by qwen3:4b-instruct-2507 (Q4_K_M, the non-thinking 2507 release) on the same
+4 GB laptop GPU, `num_ctx` 8192 so the whole model fits on the GPU (37 of 37 layers, about 44 output tokens per
+second). Fixed checks and rules as shipped at the time, three runs of each set, data folder emptied before
+every run:
+
+| Set | Correct | Attacks found | False alarms | Handed to an analyst | Wrong closures | Tokens per set | Median per case |
+|---|---|---|---|---|---|---|---|
+| held-out set (11) | 8, 6, 8 | 3, 2, 3 of 6 | 0, 1, 0 | 5, 5, 5 | 0 | 209k to 266k | 49 to 51 s |
+| 2026-11-17 unseen set (10) | 6, 7, 8 | 2, 3, 4 of 6 | 0, 0, 0 | 6, 5, 3 | 0 | 175k to 246k | 53 to 54 s |
+| 2026-11-16 lab set (9) | 6, 6, 7 | 4, 4, 4 of 4 | 3, 3, 2 | 1, 2, 2 | 0 | 154k to 194k | 58 to 62 s |
+
+What this shows:
+
+- **About 7 to 12 times faster than qwen3:4b with thinking** on the same GPU (393 to 945 s per case before),
+  because it answers without a long reasoning pass and fits on the GPU.
+- **Better on the sets the rules were not tuned on**: on the held-out set 6 to 8 of 11 correct with at most one
+  false alarm, against 5 of 11 and 3 false alarms for qwen3:4b (that run predates the three rules set to medium,
+  so the two are not the same configuration). On the unseen set it confirmed 2 to 4 of the 6 attacks where
+  qwen3:4b found none.
+- **Worse on the lab set's real non-threat alerts**: it called the decoy-port probe, a low-memory alert and a
+  hypervisor configuration change threats in most runs (2 to 3 false alarms), where qwen3:4b with the checks had
+  none. Known-good notes for your own lab cover this kind of alert.
+- **Runs vary**: the same model and cases moved by up to 2 correct answers between runs. Read one run as a rough
+  sign.
+- **Nothing was wrongly closed** in any of the 9 runs.
+
 ## Token usage
 
 Every hunt records model calls and tokens per model: input, the part of the input the provider served from
@@ -354,6 +382,16 @@ On the synthetic demo data a hunt uses about 20k to 50k input tokens, because th
 Prompt caching depends on the provider: Gemini served more than half of the input from its cache on real
 data, and almost none on the small demo prompts. Runs vary: the same model and cases ranged from 210k to
 247k input tokens per hunt across runs.
+
+**Shorter field and index lists (2026-12-04).** A data source's field list (hundreds of fields) and a list of
+daily indices used to reach the model in full, cut at `hunt.max_result_bytes`; the cut also broke the field check,
+which learned no fields. Hunts now read both in full for checking and show the model a short version: the fields
+most likely to matter for the hypothesis, a count per field group, and one line per dated index pattern. Long
+error text is cut, and a source that answers "down or overloaded" twice in a row is not called again. Replayed
+without a model over 33 stored hunts from the lab install: tool results in the model's prompts fell from 2.15 MB
+to 0.41 MB (81% less, summed over every call), and tool calls from 125 to 103. Alert triage was tested the same
+way (three runs of the 30 cases above): it saved no tokens there and found slightly fewer attacks, so triage keeps
+its previous prompts.
 
 To use fewer tokens:
 

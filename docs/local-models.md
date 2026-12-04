@@ -2,23 +2,25 @@
 
 Actaeon can run on a model on your own hardware through Ollama (or any OpenAI-compatible server), so
 no data leaves your network. This page covers the set-up, and what two small local models did on the
-built-in demo cases. Short version: the set-up works and the safety checks hold, but on a 4 GB GPU a 7B
-model found none of the 4 planted attacks and a 4B reasoning model found 1, with no false alarms from
-either. Use the biggest model you can run for the `analyst` role.
+built-in demo cases. Short version: the set-up works and the safety checks hold. For hunting, on a 4 GB
+GPU a 7B model found none of the 4 planted attacks and a 4B reasoning model found 1. For alert triage,
+qwen3:4b-instruct-2507 is the best measured local choice on a 4 GB GPU: about a minute per case, and
+better than qwen3:4b on attacks the rules were not written for ([benchmarks.md](benchmarks.md)).
+Use the biggest model that fits entirely on your GPU for the `analyst` role.
 
 ## Set-up
 
 ```yaml
 llm:
   roles:
-    planner:  { provider: ollama, model: "qwen2.5-coder:7b" }
-    analyst:  { provider: ollama, model: "qwen2.5-coder:7b" }
-    reporter: { provider: ollama, model: "qwen2.5-coder:7b" }
+    planner:  { provider: ollama, model: "qwen3:4b-instruct-2507-q4_K_M" }
+    analyst:  { provider: ollama, model: "qwen3:4b-instruct-2507-q4_K_M" }
+    reporter: { provider: ollama, model: "qwen3:4b-instruct-2507-q4_K_M" }
   providers:
     ollama:
       base_url: "http://<ollama-host>:11434"
       num_ctx: 8192        # context window asked of Ollama
-      timeout_sec: 300     # slow GPUs need time per call
+      timeout_sec: 600     # slow GPUs need time per call
 hunt:
   prompt_mode: compact     # shorter tool descriptions and results
 ```
@@ -32,7 +34,13 @@ Things that matter with local models:
   prompt without an error, so the model loses its instructions. Actaeon asks for `num_ctx` (default 8192)
   and reports a prompt that still fills the window as an error. More context needs more GPU memory.
 - **Compact prompts** (`hunt.prompt_mode: compact`, or the `quick` profile) keep each call small.
-- **Time.** On a laptop GPU every model call takes tens of seconds; a hunt takes minutes.
+- **Time.** On a laptop GPU every model call takes seconds to tens of seconds; a hunt takes minutes.
+- **Keep the whole model on the GPU.** Ollama puts the layers that do not fit on the CPU, which is several
+  times slower. On a 4 GB GPU, qwen3:4b-instruct-2507 fits entirely at `num_ctx` 8192 (about 7 s for a
+  3k-token prompt) but not at 16384 (33 of 37 layers, half the speed); a 7B model never fits. Check the
+  Ollama log for "offloaded N/N layers". Use one model for all roles, so the GPU does not swap models.
+- **Host memory.** Layers on the CPU need RAM; when the host swaps, calls hit `timeout_sec` and hunts end
+  with no tokens used. Give the Ollama host enough free memory, or use a model that fits the GPU.
 - **Reasoning models** (such as qwen3) think before they answer, and Ollama counts the thinking against
   the reply limit. Actaeon leaves `think_tokens` (default 6000) of extra room; an answer-less reply is
   reported as an error. Leave `think` unset for qwen3: with `think: false` (Ollama 0.17) it wrote its
